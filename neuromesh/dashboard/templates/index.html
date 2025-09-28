@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Neuromesh Swarm Dashboard</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- Third-party libraries -->
+  <script src="https://cdn.socket.io/4.5.4/socket.io.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" crossorigin="anonymous"></script>
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Main Stylesheet -->
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #16151e;
+      --panel: #ffffff;
+      --panel-soft: #f8fbff;
+      --border: rgba(15, 23, 42, 0.09);
+      --border-strong: rgba(59, 130, 246, 0.2);
+      --text: #0f172a;
+      --muted: #64748b;
+      --muted-strong: #1f2937;
+      --primary: #2563eb;
+      --primary-soft: rgba(37, 99, 235, 0.17);
+      --accent: #0ea5e9;
+      --success: #16a34a;
+      --warning: #f59e0b;
+      --danger: #dc2626;
+      --shadow: 0 16px 32px rgba(15, 23, 42, 0.1);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+        scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: 'Inter', sans-serif;
+      color: var(--text);
+      position: relative;
+      z-index: 0;
+      padding: 1.5rem; /* Added padding for better spacing */
+    }
+
+    /* Animated background gradient */
+    body::before {
+      content: '';
+      position: fixed;
+      left: 0; top: 0;
+      width: 100vw; height: 100vh;
+      z-index: -1;
+      background:
+        radial-gradient(circle at 10% 10%, #222237 24%, transparent 65%),
+        radial-gradient(circle at 80% 85%, #1a1827 18%, transparent 80%),
+        linear-gradient(120deg, #080a13 0%, #101013 80%, #222237 100%);
+      background-size: 200% 200%;
+      animation: waveybg 12s ease-in-out infinite alternate;
+      filter: blur(2.5px);
+    }
+
+    @keyframes waveybg {
+      0% {
+        background-position: 20% 50%, 80% 10%, 0% 0%;
+        filter: blur(2px);
+      }
+      65% {
+        background-position: 80% 80%, 10% 20%, 100% 60%;
+        filter: blur(5px);
+      }
+      100% {
+        background-position: 7% 40%, 95% 90%, 100% 100%;
+        filter: blur(2.5px);
+      }
+    }
+
+    .page {
+      max-width: 1600px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+    
+    header.hero {
+      background: linear-gradient(150deg, rgba(255, 255, 255, 0.98), rgba(248, 251, 255, 0.98));
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      padding: 1.4rem 1.75rem 1.6rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    .hero h1 {
+      margin: 0;
+      font-size: clamp(2.1rem, 3vw, 2.7rem);
+      letter-spacing: 0.01em;
+      font-weight: 700;
+      color: var(--muted-strong);
+    }
+
+    .hero h1 span {
+      color: var(--accent);
+    }
+
+    .hero p {
+      margin: 0.3rem 0 0;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 0.85rem;
+    }
+    
+    /* ENHANCED: Vertical layout for control cards for better alignment */
+    .control-card {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      background: var(--panel);
+      border-radius: 14px;
+      border: 1px solid rgba(203, 213, 225, 0.7);
+      padding: 0.65rem 0.8rem;
+      min-height: 52px;
+      justify-content: center;
+    }
+
+    .control-card label {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .control-button {
+      border-radius: 10px;
+      border: 1px solid rgba(37, 99, 235, 0.35);
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-weight: 600;
+      padding: 0.45rem 0.85rem;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      font-size: 0.92rem;
+    }
+
+    .control-button:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 9px 16px rgba(37, 99, 235, 0.18);
+    }
+    
+    .control-button[data-variant="primary"] {
+      border-color: rgba(37, 99, 235, 0.55);
+      background: rgba(37, 99, 235, 0.2);
+      color: #1d4ed8;
+    }
+
+    .control-button[data-variant="danger"] {
+      border-color: rgba(220, 38, 38, 0.45);
+      background: rgba(220, 38, 38, 0.12);
+      color: var(--danger);
+    }
+
+    .control-button[data-variant="danger"]:hover {
+      box-shadow: 0 9px 16px rgba(220, 38, 38, 0.18);
+    }
+
+    .control-group {
+      display: flex;
+      gap: 0.5rem;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .control-group select,
+    .control-group input[type="range"] {
+      flex: 1;
+      min-width: 120px;
+      background: rgba(255, 255, 255, 0.96);
+      border: 1px solid rgba(203, 213, 225, 0.9);
+      border-radius: 8px;
+      padding: 0.35rem 0.55rem;
+      color: var(--text);
+      font-family: inherit;
+    }
+
+    .toggle {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-size: 0.85rem;
+      color: var(--muted);
+      cursor: pointer; /* Added cursor for better UX */
+    }
+
+    main.dashboard {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 1.5rem;
+    }
+    
+    /* ENHANCED: Subtle hover effect for all cards */
+    .card {
+      background: var(--panel);
+      border-radius: 18px;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      padding: 1.15rem 1.35rem;
+      position: relative;
+      transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out;
+    }
+    .card:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 20px 38px rgba(15, 23, 42, 0.12);
+    }
+
+    .card h2 {
+      margin: 0 0 1rem;
+      font-size: 0.95rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted-strong);
+    }
+
+    .card.topology {
+      grid-column: span 8;
+      min-height: 480px;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    #topology-canvas {
+      flex: 1;
+      min-height: 420px;
+      border-radius: 14px;
+      background: linear-gradient(180deg, rgba(203, 213, 225, 0.18) 0%, rgba(236, 243, 255, 0.92) 35%, rgba(230, 239, 250, 0.65) 100%),
+                  radial-gradient(circle at 20% 30%, rgba(248, 113, 113, 0.08), transparent 55%),
+                  radial-gradient(circle at 80% 70%, rgba(16, 185, 129, 0.14), transparent 52%),
+                  var(--panel-soft);
+      border: 1px solid rgba(203, 213, 225, 0.6);
+      position: relative;
+    }
+
+    #topology-canvas::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background-image:
+        linear-gradient(90deg, rgba(148, 163, 184, 0.12) 1px, transparent 1px),
+        linear-gradient(180deg, rgba(148, 163, 184, 0.12) 1px, transparent 1px),
+        radial-gradient(circle at 15% 20%, rgba(234, 179, 8, 0.1), transparent 55%),
+        radial-gradient(circle at 70% 65%, rgba(185, 28, 28, 0.12), transparent 50%);
+      background-size: 60px 60px, 60px 60px, 100% 100%, 100% 100%;
+      pointer-events: none;
+    }
+
+    .topology-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+
+    .legend {
+      display: flex;
+      gap: 1.25rem;
+      flex-wrap: wrap;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+
+    .legend .swatch {
+      width: 18px;
+      height: 6px;
+      border-radius: 4px;
+      display: inline-block;
+      border: 1px solid transparent;
+    }
+
+    .topology-story {
+      background: var(--panel-soft);
+      border: 1px dashed rgba(59, 130, 246, 0.35);
+      border-radius: 12px;
+      padding: 0.75rem 0.9rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+      font-size: 0.86rem;
+      color: var(--muted-strong);
+      transition: all 0.3s ease;
+    }
+
+    .topology-story strong {
+      color: var(--primary);
+    }
+
+    .story-meta {
+      display: flex;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .alert-banner {
+      background: rgba(220, 38, 38, 0.12);
+      border: 1px solid rgba(220, 38, 38, 0.2);
+      color: var(--danger);
+      border-radius: 12px;
+      padding: 0.55rem 0.75rem;
+      font-weight: 600;
+      font-size: 0.9rem;
+      display: none;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .alert-banner[data-visible="true"] { display: flex; }
+
+    .card.performance {
+      grid-column: span 4;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-auto-rows: minmax(120px, auto);
+      gap: 1rem;
+    }
+
+    .chart-shell {
+      position: relative;
+      background: var(--panel-soft);
+      border-radius: 14px;
+      border: 1px solid rgba(203, 213, 225, 0.6);
+      padding: 0.75rem 0.9rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+    }
+
+    .chart-shell h3 {
+      margin: 0;
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+
+    canvas.kpi-chart {
+      width: 100% !important;
+      height: 160px !important;
+    }
+
+    /* FIXED: Task board now correctly spans the full width */
+    .task-board {
+      grid-column: span 12; 
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.9rem;
+    }
+
+    .task-column {
+      background: var(--panel-soft);
+      border: 1px solid rgba(203, 213, 225, 0.6);
+      border-radius: 14px;
+      padding: 0.75rem;
+      min-height: 200px;
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+    }
+
+    .task-column h3 {
+      margin: 0;
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+
+    .task-card {
+      background: #ffffff;
+      border: 1px solid rgba(203, 213, 225, 0.8);
+      border-radius: 12px;
+      padding: 0.6rem 0.7rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      transition: box-shadow 0.2s ease;
+    }
+    .task-card:hover {
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+    }
+    
+    .task-card.summary {
+      background: transparent; border: none; padding: 0.3rem 0; text-align: center; font-style: italic;
+      font-size: 0.85rem; color: var(--muted-strong); opacity: 0.6; cursor: default;
+    }
+    .task-card.summary:hover { box-shadow: none; }
+
+
+    .task-card header {
+      display: flex; justify-content: space-between; align-items: center;
+    }
+
+    .task-card header span {
+      font-weight: 600; color: var(--muted-strong);
+    }
+
+    .badge {
+      padding: 0.18rem 0.55rem; border-radius: 999px; font-size: 0.72rem;
+      letter-spacing: 0.03em; font-weight: 600; text-transform: uppercase;
+    }
+
+    .badge.p0 { background: rgba(220, 38, 38, 0.12); color: var(--danger); }
+    .badge.p1 { background: rgba(14, 165, 233, 0.14); color: #0369a1; }
+    .badge.p2 { background: rgba(148, 163, 184, 0.18); color: var(--muted-strong); }
+
+    .task-card footer {
+      font-size: 0.78rem; color: var(--muted); display: flex; justify-content: space-between;
+    }
+
+    .card.drone-table {
+      grid-column: span 8;
+    }
+
+    /* ENHANCED: Wrapper to make table horizontally scrollable on small screens */
+    .table-wrapper {
+        width: 100%;
+        overflow-x: auto;
+    }
+    
+    table {
+      width: 100%; border-collapse: collapse; font-size: 0.9rem;
+    }
+
+    thead th {
+      text-align: left; font-weight: 600; padding: 0 0.25rem 0.55rem; color: var(--muted);
+      text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1px solid rgba(203, 213, 225, 0.9);
+      white-space: nowrap;
+    }
+
+    tbody td {
+      padding: 0.55rem 0.25rem; border-bottom: 1px solid rgba(226, 232, 240, 0.9); color: var(--text);
+    }
+
+    tbody tr:last-child td {
+        border-bottom: none;
+    }
+
+    tbody tr:hover {
+      background: rgba(148, 163, 184, 0.08);
+    }
+
+    .battery-pill {
+      display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.15rem 0.55rem;
+      border-radius: 999px; font-weight: 600; font-size: 0.82rem;
+    }
+
+    .battery-pill[data-level="high"] { background: rgba(34, 197, 94, 0.16); color: var(--success); }
+    .battery-pill[data-level="medium"] { background: rgba(245, 158, 11, 0.16); color: var(--warning); }
+    .battery-pill[data-level="low"] { background: rgba(220, 38, 38, 0.16); color: var(--danger); }
+
+    .status-chip {
+      margin-left: 0.4rem; padding: 0.1rem 0.5rem; border-radius: 999px; background: rgba(37, 99, 235, 0.12);
+      color: var(--primary); font-weight: 600; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.03em;
+    }
+
+    .status-chip[data-state*="LINK"],
+    .status-chip[data-state*="drop"],
+    .status-chip[data-state*="lost"] {
+      background: rgba(220, 38, 38, 0.12); color: var(--danger);
+    }
+
+    .status-chip[data-state*="SLAM"] {
+      background: rgba(14, 165, 233, 0.16); color: var(--accent);
+    }
+
+    .card.recent {
+      grid-column: span 4; display: flex; flex-direction: column; gap: 0.75rem;
+    }
+
+    .message-list {
+      list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem;
+    }
+
+    .message-item {
+      display: flex; justify-content: space-between; align-items: center; background: var(--panel-soft);
+      border: 1px solid rgba(203, 213, 225, 0.7); border-radius: 12px; padding: 0.45rem 0.65rem; font-size: 0.83rem;
+    }
+
+    .message-route {
+      color: var(--muted); max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+
+    .status-icon {
+      font-size: 1rem;
+    }
+    
+    /* ENHANCED: Event log scrolls internally, keeping header visible */
+    .card.event-log {
+      grid-column: span 12; max-height: 250px; overflow-y: hidden; display: flex; flex-direction: column;
+    }
+    .event-log-content {
+      overflow-y: auto;
+      display: flex; flex-direction: column; gap: 0.45rem;
+      padding-right: 0.5rem; /* For scrollbar spacing */
+    }
+
+    .event-entry {
+      background: rgba(248, 250, 255, 0.95); border-left: 4px solid rgba(37, 99, 235, 0.35); border-radius: 6px;
+      padding: 0.45rem 0.65rem; font-size: 0.82rem; color: var(--muted-strong);
+      display: flex; gap: 0.5rem; flex-wrap: wrap;
+    }
+
+    .event-entry time {
+      color: var(--accent); font-weight: 600;
+    }
+
+    .empty-state {
+      color: var(--muted); text-align: center; padding: 1rem 0; font-size: 0.9rem; width: 100%;
+    }
+
+    /* Responsive adjustments */
+    @media (max-width: 1280px) {
+      .card.topology { grid-column: span 12; }
+      .card.performance { grid-column: span 12; }
+      .card.drone-table { grid-column: span 12; }
+      .card.recent { grid-column: span 12; }
+    }
+
+    @media (max-width: 1024px) {
+        .task-board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 768px) {
+      body { padding: 1rem; }
+      .controls { grid-template-columns: 1fr; }
+      .task-board { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="hero">
+      <div>
+        <h1>Neuromesh <span>Swarm</span> Dashboard</h1>
+        <p>Live topology, traffic intelligence, and mission KPIs</p>
+      </div>
+      <div class="controls">
+        <div class="control-card">
+            <label>Simulation Control</label>
+            <div class="control-group">
+              <button class="control-button" data-action="start" data-variant="primary">Start</button>
+              <button class="control-button" data-action="pause">Pause</button>
+              <button class="control-button" data-action="reset" data-variant="danger">Reset</button>
+            </div>
+        </div>
+        <div class="control-card">
+          <label for="speed-slider">Speed</label>
+          <div class="control-group">
+            <input id="speed-slider" type="range" min="1" max="5" step="1" value="1" />
+            <span id="speed-label">1x</span>
+          </div>
+        </div>
+        <div class="control-card">
+          <label for="scenario-select">Scenario</label>
+          <div class="control-group">
+            <select id="scenario-select">
+              <option value="qos">QoS Stress</option>
+              <option value="partition">Partition &amp; Heal</option>
+              <option value="tasks">Task Waves</option>
+              <option value="mobility">Mobility Churn</option>
+            </select>
+          </div>
+        </div>
+        <div class="control-card">
+          <label>Routing</label>
+          <div class="control-group">
+            <label class="toggle"><input type="radio" name="routing-mode" value="baseline" /> Baseline</label>
+            <label class="toggle"><input type="radio" name="routing-mode" value="q-learning" checked /> Q-Learning</label>
+          </div>
+        </div>
+        <div class="control-card">
+          <label>Overlays</label>
+          <div class="control-group">
+            <label class="toggle"><input type="checkbox" id="toggle-paths" checked /> Show Paths</label>
+            <label class="toggle"><input type="checkbox" id="toggle-ranges" /> Show Ranges</label>
+          </div>
+        </div>
+        <div class="control-card" id="control-state">
+          <label>Status</label>
+          <div class="control-group">
+            <span id="sim-status" style="font-weight:600;color:var(--muted-strong);">Connecting…</span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="dashboard" aria-live="polite">
+      <section class="card topology" aria-label="Topology graph">
+        <div class="alert-banner" id="partition-banner">⚠️ Partition detected: components <span id="partition-count"></span></div>
+        <div class="topology-header">
+          <div>
+            <h2>Topology</h2>
+            <p id="topology-meta" style="margin:0;color:var(--muted);font-size:0.85rem;">Awaiting telemetry…</p>
+          </div>
+          <div class="legend" role="presentation">
+            <span><span class="swatch" style="background:#16a34a"></span>Strong link</span>
+            <span><span class="swatch" style="background:#f97316"></span>Moderate link</span>
+            <span><span class="swatch" style="background:#dc2626"></span>Poor link</span>
+            <span><span class="swatch" style="background:#0ea5e9;width:10px;height:10px;border-radius:50%;"></span>Drone</span>
+            <span><span class="swatch" style="background:#6366f1;width:10px;height:10px;border-radius:50%;"></span>GCS</span>
+            <span><span class="swatch" style="background:#fbbf24;width:10px;height:10px;border-radius:50%;"></span>Survivor alert</span>
+            <span><span class="swatch" style="border:1px dashed rgba(37,99,235,0.6);background:transparent;width:18px;height:6px;"></span>Radio range</span>
+          </div>
+        </div>
+        <div class="topology-story" id="topology-story">
+          <strong>Awaiting mission data…</strong>
+          <div class="story-meta">
+            <span>Last survivor detection: —</span>
+            <span>Relay path: —</span>
+          </div>
+        </div>
+        <div id="topology-canvas"></div>
+      </section>
+
+      <section class="card performance" aria-label="Performance charts">
+        <h2 style="grid-column: span 2; margin-bottom:0.25rem;">Performance</h2>
+        <div class="chart-shell" style="grid-column: span 2;">
+          <h3>Packet Delivery Ratio</h3>
+          <canvas id="chart-pdr" class="kpi-chart"></canvas>
+        </div>
+        <div class="chart-shell">
+          <h3>Latency p50</h3>
+          <canvas id="chart-latency-p50" class="kpi-chart"></canvas>
+        </div>
+        <div class="chart-shell">
+          <h3>Latency p95</h3>
+          <canvas id="chart-latency-p95" class="kpi-chart"></canvas>
+        </div>
+        <div class="chart-shell">
+          <h3>Route Repair Time</h3>
+          <canvas id="chart-repair" class="kpi-chart"></canvas>
+        </div>
+        <div class="chart-shell">
+          <h3>Network Diameter</h3>
+          <canvas id="chart-diameter" class="kpi-chart"></canvas>
+        </div>
+      </section>
+
+      <section class="card task-board" aria-label="Mission task board">
+        <h2 style="grid-column: span 4;">Mission Task Board</h2>
+        <div class="task-column" data-state="new">
+          <h3>New</h3>
+          <div class="task-list" id="tasks-new"></div>
+          <div class="empty-state" data-target="tasks-new">No new tasks</div>
+        </div>
+        <div class="task-column" data-state="bidding">
+          <h3>Bidding</h3>
+          <div class="task-list" id="tasks-bidding"></div>
+          <div class="empty-state" data-target="tasks-bidding">Waiting for bids</div>
+        </div>
+        <div class="task-column" data-state="assigned">
+          <h3>Assigned</h3>
+          <div class="task-list" id="tasks-assigned"></div>
+          <div class="empty-state" data-target="tasks-assigned">No active assignments</div>
+        </div>
+        <div class="task-column" data-state="done">
+          <h3>Done</h3>
+          <div class="task-list" id="tasks-done"></div>
+          <div class="empty-state" data-target="tasks-done">Nothing finished yet</div>
+        </div>
+      </section>
+
+      <section class="card drone-table" aria-label="Drone telemetry">
+        <h2>Drone Telemetry</h2>
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Role</th>
+                <th>Battery</th>
+                <th>Neighbors</th>
+                <th>Queues (P0|P1|P2)</th>
+              </tr>
+            </thead>
+            <tbody id="drone-table"></tbody>
+          </table>
+        </div>
+        <div class="empty-state" id="drones-empty">No drones connected</div>
+      </section>
+
+      <section class="card recent" aria-label="Recent messages">
+        <h2>Recent Messages</h2>
+        <ul id="recent-messages" class="message-list"></ul>
+        <div id="messages-empty" class="empty-state">No traffic yet</div>
+      </section>
+
+      <section class="card event-log" aria-label="Event log">
+        <h2>Event Log</h2>
+        <div class="event-log-content" id="event-log">
+            <div class="empty-state">No events yet</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- FIXED: Correctly linked local app.js as a module -->
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>
